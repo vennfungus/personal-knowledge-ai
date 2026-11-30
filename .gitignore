@@ -1,9 +1,16 @@
-node_modules/
-.next/
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
 .venv/
-venv/
-.env
-backend/data/*
-!backend/data/.gitkeep
+
+# Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+
+# Local data
+backend/data/
+chroma_data/
+
+# IDE
+.vscode/
