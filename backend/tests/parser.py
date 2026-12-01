@@ -3,7 +3,7 @@ from app.rag.document_parser import extract_text
 
 
 # Test TXT
-txt_pages = extract_text("tests/sample.txt")
+txt_pages = extract_text("tests/data/sample.txt")
 
 print("=== TXT RESULT ===")
 for page in txt_pages:
@@ -11,7 +11,7 @@ for page in txt_pages:
 
 
 # Test PDF
-pdf_pages = extract_text("tests/sample.pdf")
+pdf_pages = extract_text("tests/data/sample.pdf")
 
 print("\n=== PDF RESULT ===")
 for page in pdf_pages:
