@@ -1,6 +1,5 @@
 from app.llm.openai_client import OpenAILLMClient
 
-
 def main():
     llm_client = OpenAILLMClient()
 
@@ -18,7 +17,6 @@ def main():
     assert len(answer.strip()) > 0
 
     print("\nOpenAI Client test passed!")
-
 
 if __name__ == "__main__":
     main()

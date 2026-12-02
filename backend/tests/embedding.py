@@ -1,6 +1,4 @@
-
 from app.rag.embedding import EmbeddingEngine
-
 
 def main():
     engine = EmbeddingEngine()

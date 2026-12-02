@@ -1,6 +1,4 @@
-
 from app.llm.openrouter_client import OpenRouterLLMClient
-
 
 def main():
     llm = OpenRouterLLMClient()

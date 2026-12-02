@@ -4,7 +4,6 @@ from app.rag.eval import (
     calculate_f1
 )
 
-
 def main():
 
     retrieved_chunks = [0, 2, 3, 5, 7]

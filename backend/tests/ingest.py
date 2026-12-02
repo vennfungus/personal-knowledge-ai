@@ -1,6 +1,4 @@
-
 from app.rag.ingestion import ingest_document
-
 
 def test_ingest_txt():
     chunks = ingest_document(

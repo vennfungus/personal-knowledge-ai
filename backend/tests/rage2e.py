@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 
 from app.rag.ingestion import ingest_document
@@ -8,7 +9,6 @@ from app.rag.prompt_builder import PromptBuilder
 from app.rag.context_filter import ContextFilter
 from app.rag.pipeline import RAGPipeline
 from app.llm.openrouter_client import OpenRouterLLMClient
-
 
 def main():
 
@@ -47,31 +47,61 @@ def main():
     print(f"Generated {len(embeddings)} embeddings.")
     print(f"Embedding dimension: {len(embeddings[0])}")
 
-    # 5. Store embeddings in ChromaDB
-    print("\n[4] Storing chunks in ChromaDB...")
+    # 5. Reset test vector database (clean state for every run)
+    print("\n[4] Resetting ChromaDB...")
+
+    db_directory = project_root / "chroma_e2e_db"
+
+    if db_directory.exists():
+        shutil.rmtree(db_directory)
+
+    print("ChromaDB reset complete.")
+
+    # 6. Store embeddings in ChromaDB
+    print("\n[5] Storing chunks in ChromaDB...")
 
     vector_store = VectorStore(
-        persist_directory=str(project_root / "chroma_e2e_db"),
+        persist_directory=str(db_directory),
         collection_name="e2e_documents"
     )
 
     vector_store.add_chunks(chunks, embeddings)
 
-    print(f"Total stored chunks: {vector_store.count()}")
+    stored_count = vector_store.count()
 
-    # 6. Initialize Retriever
-    print("\n[5] Initializing Retriever...")
+    print(f"Total stored chunks: {stored_count}")
+
+    assert stored_count == len(chunks)
+
+    # 7. Initialize Retriever
+    print("\n[6] Initializing Retriever...")
 
     retriever = Retriever(
         embedding_engine=embedding_engine,
         vector_store=vector_store
     )
 
-    # 7. Initialize Prompt Builder
+    # 8. Initialize Prompt Builder
     prompt_builder = PromptBuilder()
 
-    # 8. Initialize real LLM client
-    print("\n[6] Connecting to OpenRouter...")
+    # 8.1 Retrieval Debug
+    query = "What is chunking and why is it useful?"
+    top_k = 3
+
+    print("\n=== RETRIEVAL DEBUG ===\n")
+
+    debug_matches = retriever.retrieve(query=query, top_k=top_k)
+
+    for index, match in enumerate(debug_matches, start=1):
+        print(f"[S{index}] id={match['id']} distance={match.get('distance'):.4f}")
+        print("Source:", match["metadata"].get("source"))
+        print("Content:", match["text"])
+        print()
+
+    # 9. Build complete RAG pipeline
+
+    # 10. Initialize real LLM client
+    print("\n[7] Connecting to OpenRouter...")
 
     llm_client = OpenRouterLLMClient()
 
@@ -85,10 +115,8 @@ def main():
         llm_client=llm_client
     )
 
-    # 10. Ask a question
-    query = "What is chunking and why is it useful?"
-
-    print("\n[7] Running RAG pipeline...")
+    # 11. Run pipeline with the debugged query
+    print("\n[8] Running RAG pipeline...")
     print("Question:", query)
 
     result = pipeline.run(
@@ -100,17 +128,17 @@ def main():
     print("\n=== FINAL ANSWER ===\n")
     print(result["answer"])
 
-    # 12. Display sources
+    # 13. Display sources
     print("\n=== RETRIEVED SOURCES ===\n")
 
-    for index, source in enumerate(result["sources"], start=1):
-        print(f"[S{index}]")
+    for source in result["sources"]:
+        print(f"[{source['source_id']}]")
         print("Source:", source["source"])
         print("Chunk:", source["chunk_index"])
         print("Content:", source["text"])
         print()
 
-    # 13. Basic assertions
+    # 14. Basic assertions
     assert result["question"] == query
     assert isinstance(result["answer"], str)
     assert len(result["answer"].strip()) > 0

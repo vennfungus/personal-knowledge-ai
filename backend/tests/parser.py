@@ -1,6 +1,4 @@
-
 from app.rag.document_parser import extract_text
-
 
 # Test TXT
 txt_pages = extract_text("tests/data/sample.txt")

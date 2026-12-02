@@ -13,7 +13,6 @@ from app.rag.eval import (
     calculate_f1
 )
 
-
 def main():
 
     print("\n=== REAL RETRIEVAL EVALUATION ===\n")

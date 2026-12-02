@@ -66,10 +66,11 @@ class RAGPipeline:
         # Step 6: Extract source metadata
         sources = []
 
-        for chunk in filtered_chunks:
+        for index, chunk in enumerate(filtered_chunks, start=1):
             metadata = chunk.get("metadata", {})
 
             sources.append({
+                "source_id": f"S{index}",
                 "source": metadata.get("source"),
                 "page_number": metadata.get("page_number"),
                 "chunk_index": metadata.get("chunk_index"),

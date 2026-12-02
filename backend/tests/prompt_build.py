@@ -1,6 +1,4 @@
-
 from app.rag.prompt_builder import PromptBuilder
-
 
 def main():
     # 1. Initialize Prompt Builder

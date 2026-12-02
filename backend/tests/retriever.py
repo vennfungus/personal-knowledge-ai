@@ -1,8 +1,6 @@
-
 from app.rag.embedding import EmbeddingEngine
 from app.rag.vector_store import VectorStore
 from app.rag.retriever import Retriever
-
 
 def main():
     # 1. Initialize dependencies
@@ -44,7 +42,6 @@ def main():
     assert len(results) > 0
 
     print("\nRetriever test passed!")
-
 
 if __name__ == "__main__":
     main()

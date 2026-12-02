@@ -1,6 +1,4 @@
-
 from app.rag.chunking import chunk_text
-
 
 text = """
 Retrieval Augmented Generation combines information

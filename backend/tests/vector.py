@@ -1,8 +1,6 @@
-
 from app.rag.ingestion import ingest_document
 from app.rag.embedding import EmbeddingEngine
 from app.rag.vector_store import VectorStore
-
 
 def main():
     # 1. Initialize embedding engine
@@ -51,7 +49,6 @@ def main():
         print(f"Text: {result['text']}")
         print(f"Metadata: {result['metadata']}")
         print(f"Distance: {result['distance']}")
-
 
 if __name__ == "__main__":
     main()

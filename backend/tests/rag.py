@@ -3,7 +3,6 @@ from unittest.mock import Mock
 from app.rag.pipeline import RAGPipeline
 from app.rag.context_filter import ContextFilter
 
-
 def main():
 
     # Mock Retriever
