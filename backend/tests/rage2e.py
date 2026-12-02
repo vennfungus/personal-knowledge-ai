@@ -1,0 +1,119 @@
+from pathlib import Path
+
+from app.rag.ingestion import ingest_document
+from app.rag.embedding import EmbeddingEngine
+from app.rag.vector_store import VectorStore
+from app.rag.retriever import Retriever
+from app.rag.prompt_builder import PromptBuilder
+from app.rag.pipeline import RAGPipeline
+from app.llm.openrouter_client import OpenRouterLLMClient
+
+
+def main():
+
+    print("\n=== E2E RAG TEST ===\n")
+
+    # 1. Locate sample document
+    project_root = Path(__file__).resolve().parents[1]
+    document_path = project_root / "data" / "sample_rag.txt"
+
+    # 2. Ingestion
+    print("[1] Ingesting document...")
+
+    chunks = ingest_document(
+        file_path=document_path,
+        chunk_size=80,
+        overlap=15
+    )
+
+    print(f"Created {len(chunks)} chunks.")
+
+    assert len(chunks) > 0
+
+    # 3. Initialize embedding engine
+    print("\n[2] Initializing embedding engine...")
+
+    embedding_engine = EmbeddingEngine()
+
+    # 4. Generate embeddings
+    print("\n[3] Generating embeddings...")
+
+    texts = [chunk["text"] for chunk in chunks]
+    embeddings = embedding_engine.embed_texts(texts)
+
+    assert len(embeddings) == len(chunks)
+
+    print(f"Generated {len(embeddings)} embeddings.")
+    print(f"Embedding dimension: {len(embeddings[0])}")
+
+    # 5. Store embeddings in ChromaDB
+    print("\n[4] Storing chunks in ChromaDB...")
+
+    vector_store = VectorStore(
+        persist_directory=str(project_root / "chroma_e2e_db"),
+        collection_name="e2e_documents"
+    )
+
+    vector_store.add_chunks(chunks, embeddings)
+
+    print(f"Total stored chunks: {vector_store.count()}")
+
+    # 6. Initialize Retriever
+    print("\n[5] Initializing Retriever...")
+
+    retriever = Retriever(
+        embedding_engine=embedding_engine,
+        vector_store=vector_store
+    )
+
+    # 7. Initialize Prompt Builder
+    prompt_builder = PromptBuilder()
+
+    # 8. Initialize real LLM client
+    print("\n[6] Connecting to OpenRouter...")
+
+    llm_client = OpenRouterLLMClient()
+
+    # 9. Build complete RAG pipeline
+    pipeline = RAGPipeline(
+        retriever=retriever,
+        prompt_builder=prompt_builder,
+        llm_client=llm_client
+    )
+
+    # 10. Ask a question
+    query = "What is chunking and why is it useful?"
+
+    print("\n[7] Running RAG pipeline...")
+    print("Question:", query)
+
+    result = pipeline.run(
+        query=query,
+        top_k=3
+    )
+
+    # 11. Display answer
+    print("\n=== FINAL ANSWER ===\n")
+    print(result["answer"])
+
+    # 12. Display sources
+    print("\n=== RETRIEVED SOURCES ===\n")
+
+    for index, source in enumerate(result["sources"], start=1):
+        print(f"[S{index}]")
+        print("Source:", source["source"])
+        print("Chunk:", source["chunk_index"])
+        print("Content:", source["text"])
+        print()
+
+    # 13. Basic assertions
+    assert result["question"] == query
+    assert isinstance(result["answer"], str)
+    assert len(result["answer"].strip()) > 0
+    assert len(result["sources"]) > 0
+
+    print("E2E RAG test passed!")
+
+
+if __name__ == "__main__":
+    main()

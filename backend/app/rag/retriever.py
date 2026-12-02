@@ -16,7 +16,8 @@ class Retriever:
     def retrieve(
         self,
         query: str,
-        top_k: int = 5
+        top_k: int = 5,
+        max_distance: float = 0.8
     ) -> list[dict]:
         """
         Retrieve the most relevant document chunks
@@ -40,6 +41,11 @@ class Retriever:
             query_embedding=query_embedding,
             top_k=top_k
         )
+        results = [
+            result
+            for result in results
+            if result["distance"] <= max_distance # filter out results that are too far away
+        ]
 
         # 4. Return retrieved chunks
         return results
