@@ -6,7 +6,6 @@ from uuid import uuid4
 from app.rag.chunking import chunk_text
 from app.rag.document_parser import extract_text
 
-
 def ingest_document(
     file_path: str | Path,
     chunk_size: int = 200,

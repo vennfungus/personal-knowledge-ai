@@ -1,8 +1,6 @@
 # src.backend.app.rag.embedding
 
-
 from sentence_transformers import SentenceTransformer
-
 
 class EmbeddingEngine:
     def __init__(

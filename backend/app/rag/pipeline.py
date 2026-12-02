@@ -3,8 +3,9 @@
 from app.rag.retriever import Retriever
 from app.rag.prompt_builder import PromptBuilder
 from app.rag.context_filter import ContextFilter
+from app.rag.citation_validator import CitationValidator
+from app.rag.groundedness_evaluator import GroundednessEvaluator
 from app.llm.base import BaseLLMClient
-
 
 class RAGPipeline:
 
@@ -13,12 +14,18 @@ class RAGPipeline:
         retriever: Retriever,
         prompt_builder: PromptBuilder,
         context_filter: ContextFilter,
-        llm_client: BaseLLMClient
+        citation_validator: CitationValidator,
+        groundedness_evaluator: GroundednessEvaluator,
+        llm_client: BaseLLMClient,
+        enable_groundedness: bool = False
     ):
         self.retriever = retriever
         self.prompt_builder = prompt_builder
         self.context_filter = context_filter
+        self.citation_validator = citation_validator
+        self.groundedness_evaluator = groundedness_evaluator
         self.llm_client = llm_client
+        self.enable_groundedness = enable_groundedness
 
     def run(
         self,
@@ -62,6 +69,15 @@ class RAGPipeline:
 
         # Step 5: Generate answer
         answer = self.llm_client.generate(prompt)
+        valid_source_ids = [
+            f"S{index}"
+            for index in range(1, len(filtered_chunks) + 1)
+        ]
+
+        citation_result = self.citation_validator.validate(
+            answer=answer,
+            valid_source_ids=valid_source_ids
+        )
 
         # Step 6: Extract source metadata
         sources = []
@@ -77,8 +93,26 @@ class RAGPipeline:
                 "text": chunk.get("text")
             })
 
-        return {
+        result = {
             "question": query,
             "answer": answer,
-            "sources": sources
+            "sources": sources,
+            "valid_citations": citation_result,
+            "groundedness_evaluation": None
         }
+
+        # Step 7: Groundedness evaluation (optional, per environment)
+        if self.enable_groundedness:
+            context = "\n\n".join(
+                f"[{source['source_id']}]\n{source['text']}"
+                for source in sources
+            )
+
+            result["groundedness_evaluation"] = (
+                self.groundedness_evaluator.evaluate(
+                    answer=answer,
+                    context=context
+                )
+            )
+
+        return result

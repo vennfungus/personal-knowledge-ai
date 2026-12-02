@@ -5,7 +5,6 @@ from typing import TypedDict
 
 from pypdf import PdfReader
 
-
 class PageContent(TypedDict):
     page_number: int | None
     text: str

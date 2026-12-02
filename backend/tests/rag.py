@@ -2,6 +2,8 @@ from unittest.mock import Mock
 
 from app.rag.pipeline import RAGPipeline
 from app.rag.context_filter import ContextFilter
+from app.rag.citation_validator import CitationValidator
+from app.rag.groundedness_evaluator import GroundednessEvaluator
 
 def main():
 
@@ -40,12 +42,28 @@ def main():
 
     context_filter.filter.side_effect = lambda chunks: chunks
 
+    # Mock CitationValidator
+    citation_validator = Mock()
+
+    citation_validator.validate.return_value = {
+        "valid": True,
+        "invalid_citations": []
+    }
+
+    # Real evaluator with mocked LLM (groundedness disabled)
+    groundedness_evaluator = GroundednessEvaluator(
+        llm_client=llm_client
+    )
+
     # Initialize Pipeline
     pipeline = RAGPipeline(
         retriever=retriever,
         prompt_builder=prompt_builder,
         context_filter=context_filter,
-        llm_client=llm_client
+        citation_validator=citation_validator,
+        groundedness_evaluator=groundedness_evaluator,
+        llm_client=llm_client,
+        enable_groundedness=False
     )
 
     # Run pipeline
@@ -69,6 +87,8 @@ def main():
     assert len(result["sources"]) == 1
 
     assert result["sources"][0]["source"] == "sample.txt"
+
+    assert result["groundedness_evaluation"] is None
 
     retriever.retrieve.assert_called_once()
     prompt_builder.build_prompt.assert_called_once()

@@ -1,5 +1,6 @@
 import shutil
 from pathlib import Path
+from unittest import result
 
 from app.rag.ingestion import ingest_document
 from app.rag.embedding import EmbeddingEngine
@@ -7,6 +8,8 @@ from app.rag.vector_store import VectorStore
 from app.rag.retriever import Retriever
 from app.rag.prompt_builder import PromptBuilder
 from app.rag.context_filter import ContextFilter
+from app.rag.citation_validator import CitationValidator
+from app.rag.groundedness_evaluator import GroundednessEvaluator
 from app.rag.pipeline import RAGPipeline
 from app.llm.openrouter_client import OpenRouterLLMClient
 
@@ -107,12 +110,30 @@ def main():
 
     # 9. Build complete RAG pipeline
     context_filter = ContextFilter()
+    citation_validator = CitationValidator()
+
+    import os
+
+    enable_groundedness = os.getenv(
+        "ENABLE_GROUNDEDNESS",
+        "false"
+    ).lower() in {"1", "true", "yes"}
+
+    if enable_groundedness:
+        print("Groundedness evaluation: ENABLED")
+
+    groundedness_evaluator = GroundednessEvaluator(
+        llm_client=llm_client
+    )
 
     pipeline = RAGPipeline(
         retriever=retriever,
         prompt_builder=prompt_builder,
         context_filter=context_filter,
-        llm_client=llm_client
+        citation_validator=citation_validator,
+        groundedness_evaluator=groundedness_evaluator,
+        llm_client=llm_client,
+        enable_groundedness=enable_groundedness
     )
 
     # 11. Run pipeline with the debugged query
@@ -138,11 +159,28 @@ def main():
         print("Content:", source["text"])
         print()
 
+    print("\n=== CITATION VALIDATION ===\n")
+    print(result["valid_citations"])
+    print()
+
+    if result["groundedness_evaluation"] is not None:
+        print("=== GROUNDEDNESS EVALUATION ===\n")
+        print("Score:", result["groundedness_evaluation"]["groundedness_score"])
+
+        for claim in result["groundedness_evaluation"]["claims"]:
+            print(f"- [{claim['verdict']}] {claim['claim']}")
+            print(f"  Reason: {claim['reason']}")
+
+        print()
+    else:
+        print("Groundedness evaluation: disabled (ENABLE_GROUNDEDNESS not set)\n")
+
     # 14. Basic assertions
     assert result["question"] == query
     assert isinstance(result["answer"], str)
     assert len(result["answer"].strip()) > 0
     assert len(result["sources"]) > 0
+    assert "groundedness_evaluation" in result
 
     print("E2E RAG test passed!")
 

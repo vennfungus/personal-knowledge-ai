@@ -3,7 +3,6 @@
 from app.rag.embedding import EmbeddingEngine
 from app.rag.vector_store import VectorStore
 
-
 class Retriever:
     def __init__(
         self,
