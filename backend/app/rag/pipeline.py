@@ -2,6 +2,7 @@
 
 from app.rag.retriever import Retriever
 from app.rag.prompt_builder import PromptBuilder
+from app.rag.context_filter import ContextFilter
 from app.llm.base import BaseLLMClient
 
 
@@ -11,10 +12,12 @@ class RAGPipeline:
         self,
         retriever: Retriever,
         prompt_builder: PromptBuilder,
+        context_filter: ContextFilter,
         llm_client: BaseLLMClient
     ):
         self.retriever = retriever
         self.prompt_builder = prompt_builder
+        self.context_filter = context_filter
         self.llm_client = llm_client
 
     def run(
@@ -29,13 +32,19 @@ class RAGPipeline:
         if not query or not query.strip():
             raise ValueError("Query cannot be empty.")
 
-        # Step 1: Retrieve relevant document chunks
+        # Step 1: Retrieve relevant chunks
         retrieved_chunks = self.retriever.retrieve(
             query=query,
             top_k=top_k
         )
 
-        if not retrieved_chunks:
+        # Step 2: Filter retrieved context
+        filtered_chunks = self.context_filter.filter(
+            retrieved_chunks
+        )
+
+        # Step 3: Handle empty context
+        if not filtered_chunks:
             return {
                 "question": query,
                 "answer": (
@@ -45,19 +54,19 @@ class RAGPipeline:
                 "sources": []
             }
 
-        # Step 2: Build grounded prompt
+        # Step 4: Build grounded prompt
         prompt = self.prompt_builder.build_prompt(
             query=query,
-            retrieved_chunks=retrieved_chunks
+            retrieved_chunks=filtered_chunks
         )
 
-        # Step 3: Generate answer using LLM
+        # Step 5: Generate answer
         answer = self.llm_client.generate(prompt)
 
-        # Step 4: Extract source metadata
+        # Step 6: Extract source metadata
         sources = []
 
-        for chunk in retrieved_chunks:
+        for chunk in filtered_chunks:
             metadata = chunk.get("metadata", {})
 
             sources.append({

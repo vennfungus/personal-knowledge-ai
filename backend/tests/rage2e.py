@@ -5,6 +5,7 @@ from app.rag.embedding import EmbeddingEngine
 from app.rag.vector_store import VectorStore
 from app.rag.retriever import Retriever
 from app.rag.prompt_builder import PromptBuilder
+from app.rag.context_filter import ContextFilter
 from app.rag.pipeline import RAGPipeline
 from app.llm.openrouter_client import OpenRouterLLMClient
 
@@ -75,9 +76,12 @@ def main():
     llm_client = OpenRouterLLMClient()
 
     # 9. Build complete RAG pipeline
+    context_filter = ContextFilter()
+
     pipeline = RAGPipeline(
         retriever=retriever,
         prompt_builder=prompt_builder,
+        context_filter=context_filter,
         llm_client=llm_client
     )
 

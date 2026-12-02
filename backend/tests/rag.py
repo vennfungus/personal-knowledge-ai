@@ -1,6 +1,7 @@
 from unittest.mock import Mock
 
 from app.rag.pipeline import RAGPipeline
+from app.rag.context_filter import ContextFilter
 
 
 def main():
@@ -35,10 +36,16 @@ def main():
         "Chunking divides long documents into smaller segments. [S1]"
     )
 
+    # Mock ContextFilter
+    context_filter = Mock()
+
+    context_filter.filter.side_effect = lambda chunks: chunks
+
     # Initialize Pipeline
     pipeline = RAGPipeline(
         retriever=retriever,
         prompt_builder=prompt_builder,
+        context_filter=context_filter,
         llm_client=llm_client
     )
 
