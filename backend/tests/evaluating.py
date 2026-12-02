@@ -1,4 +1,4 @@
-from app.rag.eval import (
+from app.eval.retriever_metrics import (
     calculate_precision_at_k,
     calculate_recall_at_k,
     calculate_f1

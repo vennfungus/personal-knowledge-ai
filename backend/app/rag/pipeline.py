@@ -1,10 +1,12 @@
 # src.backend.app.rag.pipeline
 
+from typing import Optional
+
 from app.rag.retriever import Retriever
 from app.rag.prompt_builder import PromptBuilder
 from app.rag.context_filter import ContextFilter
-from app.rag.citation_validator import CitationValidator
-from app.rag.groundedness_evaluator import GroundednessEvaluator
+from app.eval.citation_validator import CitationValidator
+from app.eval.groundedness_evaluator import GroundednessEvaluator
 from app.llm.base import BaseLLMClient
 
 class RAGPipeline:
@@ -15,17 +17,23 @@ class RAGPipeline:
         prompt_builder: PromptBuilder,
         context_filter: ContextFilter,
         citation_validator: CitationValidator,
-        groundedness_evaluator: GroundednessEvaluator,
         llm_client: BaseLLMClient,
-        enable_groundedness: bool = False
+        enable_groundedness: bool = False,
+        groundedness_evaluator: Optional[GroundednessEvaluator] = None
     ):
         self.retriever = retriever
         self.prompt_builder = prompt_builder
         self.context_filter = context_filter
         self.citation_validator = citation_validator
-        self.groundedness_evaluator = groundedness_evaluator
         self.llm_client = llm_client
         self.enable_groundedness = enable_groundedness
+        self.groundedness_evaluator = groundedness_evaluator
+
+        if self.enable_groundedness and self.groundedness_evaluator is None:
+            raise ValueError(
+                "groundedness_evaluator is required "
+                "when enable_groundedness is True."
+            )
 
     def run(
         self,
@@ -58,7 +66,14 @@ class RAGPipeline:
                     "I could not find relevant information "
                     "in the provided documents."
                 ),
-                "sources": []
+                "sources": [],
+                "valid_citations": {
+                    "valid_citations": [],
+                    "invalid_citations": [],
+                    "has_citation": False,
+                    "is_valid": False
+                },
+                "groundedness_evaluation": None
             }
 
         # Step 4: Build grounded prompt
@@ -69,15 +84,6 @@ class RAGPipeline:
 
         # Step 5: Generate answer
         answer = self.llm_client.generate(prompt)
-        valid_source_ids = [
-            f"S{index}"
-            for index in range(1, len(filtered_chunks) + 1)
-        ]
-
-        citation_result = self.citation_validator.validate(
-            answer=answer,
-            valid_source_ids=valid_source_ids
-        )
 
         # Step 6: Extract source metadata
         sources = []
@@ -93,6 +99,16 @@ class RAGPipeline:
                 "text": chunk.get("text")
             })
 
+        valid_source_ids = [
+            source["source_id"]
+            for source in sources
+        ]
+
+        citation_result = self.citation_validator.validate(
+            answer=answer,
+            valid_source_ids=valid_source_ids
+        )
+
         result = {
             "question": query,
             "answer": answer,
@@ -101,7 +117,9 @@ class RAGPipeline:
             "groundedness_evaluation": None
         }
 
-        # Step 7: Groundedness evaluation (optional, per environment)
+        # Step 7: Groundedness evaluation (optional, per environment).
+        # The evaluator is only injected when actually enabled,
+        # so no extra LLM tokens are spent when disabled.
         if self.enable_groundedness:
             context = "\n\n".join(
                 f"[{source['source_id']}]\n{source['text']}"

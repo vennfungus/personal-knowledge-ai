@@ -2,8 +2,7 @@ from unittest.mock import Mock
 
 from app.rag.pipeline import RAGPipeline
 from app.rag.context_filter import ContextFilter
-from app.rag.citation_validator import CitationValidator
-from app.rag.groundedness_evaluator import GroundednessEvaluator
+from app.eval.citation_validator import CitationValidator
 
 def main():
 
@@ -50,18 +49,12 @@ def main():
         "invalid_citations": []
     }
 
-    # Real evaluator with mocked LLM (groundedness disabled)
-    groundedness_evaluator = GroundednessEvaluator(
-        llm_client=llm_client
-    )
-
-    # Initialize Pipeline
+    # Initialize Pipeline (evaluator not injected, not needed)
     pipeline = RAGPipeline(
         retriever=retriever,
         prompt_builder=prompt_builder,
         context_filter=context_filter,
         citation_validator=citation_validator,
-        groundedness_evaluator=groundedness_evaluator,
         llm_client=llm_client,
         enable_groundedness=False
     )

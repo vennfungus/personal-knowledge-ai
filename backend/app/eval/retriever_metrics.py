@@ -1,4 +1,4 @@
-# src.backend.app.rag.eval
+# src.backend.app.eval.retriever_metrics
 
 def calculate_precision_at_k(
     retrieved_chunks: list[int],
@@ -46,3 +46,40 @@ def calculate_f1(precision: float, recall: float) -> float:
         2 * precision * recall
         / (precision + recall)
     )
+
+def calculate_hit_rate_at_k(
+    retrieved_indices: list[int],
+    relevant_indices: list[int]
+) -> float:
+    """
+    Returns 1.0 if at least one relevant chunk
+    appears in the retrieved results, otherwise 0.0.
+    """
+    if not relevant_indices:
+        return 0.0
+
+    return float(
+        bool(set(retrieved_indices) & set(relevant_indices))
+    )
+
+
+def calculate_mrr(
+    retrieved_indices: list[int],
+    relevant_indices: list[int]
+) -> float:
+    """
+    Mean Reciprocal Rank for a single query.
+
+    Returns the reciprocal rank of the first relevant
+    retrieved chunk. Returns 0.0 if none is found.
+    """
+    if not relevant_indices:
+        return 0.0
+
+    relevant_set = set(relevant_indices)
+
+    for rank, chunk_index in enumerate(retrieved_indices, start=1):
+        if chunk_index in relevant_set:
+            return 1.0 / rank
+
+    return 0.0

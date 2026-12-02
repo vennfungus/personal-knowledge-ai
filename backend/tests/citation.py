@@ -1,4 +1,4 @@
-from app.rag.citation_validator import CitationValidator
+from app.eval.citation_validator import CitationValidator
 
 def main():
 

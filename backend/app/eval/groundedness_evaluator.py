@@ -1,4 +1,4 @@
-# src.backend.app.rag.groundedness_evaluator
+# src.backend.app.eval.groundedness_evaluator
 import json
 import re
 

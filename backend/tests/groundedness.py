@@ -1,4 +1,4 @@
-from app.rag.groundedness_evaluator import GroundednessEvaluator
+from app.eval.groundedness_evaluator import GroundednessEvaluator
 from app.llm.openrouter_client import OpenRouterLLMClient
 
 def test_calculate_score():
