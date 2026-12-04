@@ -3,7 +3,7 @@ from app.rag.context_filter import ContextFilter
 def main():
 
     context_filter = ContextFilter(
-        max_distance=0.7,
+        max_distance=0.8,
         max_chunks=2
     )
 

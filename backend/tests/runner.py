@@ -1,5 +1,3 @@
-# src.backend.tests.eval_quality
-
 import argparse
 import json
 import shutil
@@ -12,6 +10,10 @@ from app.rag.vector_store import VectorStore
 from app.rag.retriever import Retriever
 from app.rag.prompt_builder import PromptBuilder
 from app.rag.context_filter import ContextFilter
+from app.rag.chunk_flow_diagnostic import (
+    diagnose_chunk_flow,
+    print_chunk_flow_diagnostic
+)
 from app.eval.citation_validator import CitationValidator
 from app.eval.groundedness_evaluator import GroundednessEvaluator
 from app.rag.pipeline import RAGPipeline
@@ -37,7 +39,6 @@ def run_pipeline_for_question(
         print(f"  Pipeline error: {error}")
         return None
 
-
 def evaluate_question(
     pipeline_result: dict | None,
     item: dict,
@@ -49,6 +50,24 @@ def evaluate_question(
         return None
 
     answer = pipeline_result["answer"]
+    answerable = bool(item.get("relevant_chunks"))
+
+    # Handle unanswerable questions separately
+    if not answerable:
+        abstention_correct = len(pipeline_result["sources"]) == 0
+
+        return {
+            "question": item["question"],
+            "answer": answer,
+            "answerable": False,
+            "sources": pipeline_result["sources"],
+            "abstention_correct": abstention_correct,
+            "quality": {
+                "overall_score": None,
+                "dimensions": {},
+                "evaluated_dimensions": 0
+            }
+        }
 
     expected_keywords = item.get("expected_keywords") or []
 
@@ -87,7 +106,7 @@ def evaluate_question(
     return {
         "question": item["question"],
         "answer": answer,
-        "answerable": bool(item.get("relevant_chunks")),
+        "answerable": True,
         "sources": pipeline_result["sources"],
         "keyword_evaluation": {
             "matched_keywords": keyword_result["matched_keywords"],
@@ -107,33 +126,60 @@ def evaluate_question(
         "quality": quality_result
     }
 
-
 def aggregate_report(results: list[dict]) -> dict:
 
+    # Separate answerable and unanswerable questions
+    answerable_results = [
+        entry for entry in results
+        if entry["answerable"]
+    ]
+
+    unanswerable_results = [
+        entry for entry in results
+        if not entry["answerable"]
+    ]
+
+    # Calculate overall quality score for answerable questions
     scored = [
         entry["quality"]["overall_score"]
-        for entry in results
+        for entry in answerable_results
         if entry["quality"]["overall_score"] is not None
     ]
 
+    # Calculate abstention accuracy
+    abstention_results = [
+        entry for entry in unanswerable_results
+        if entry.get("abstention_correct") is not None
+    ]
+
+    abstention_accuracy = (
+        round(
+            sum(
+                entry["abstention_correct"]
+                for entry in abstention_results
+            ) / len(abstention_results) * 100,
+            2
+        )
+        if abstention_results else None
+    )
+
+    # Calculate average score for each dimension
     dimension_averages = {}
 
-    if results:
-        all_dimension_names = sorted(
-            {
-                dimension
-                for entry in results
-                for dimension in entry["quality"]["dimensions"]
-            }
-        )
+    all_dimension_names = sorted({
+        dimension
+        for entry in answerable_results
+        for dimension in entry["quality"]["dimensions"]
+    })
 
-        for name in all_dimension_names:
-            values = [
-                entry["quality"]["dimensions"][name]
-                for entry in results
-                if name in entry["quality"]["dimensions"]
-            ]
+    for name in all_dimension_names:
+        values = [
+            entry["quality"]["dimensions"][name]
+            for entry in answerable_results
+            if name in entry["quality"]["dimensions"]
+        ]
 
+        if values:
             dimension_averages[name] = round(
                 sum(values) / len(values),
                 2
@@ -141,15 +187,16 @@ def aggregate_report(results: list[dict]) -> dict:
 
     return {
         "questions_run": len(results),
+        "answerable_questions": len(answerable_results),
+        "unanswerable_questions": len(unanswerable_results),
         "questions_scored": len(scored),
         "overall_average": (
             round(sum(scored) / len(scored), 2)
-            if scored
-            else None
+            if scored else None
         ),
-        "dimension_averages": dimension_averages
+        "dimension_averages": dimension_averages,
+        "abstention_accuracy": abstention_accuracy
     }
-
 
 def main():
 
@@ -263,6 +310,15 @@ def main():
 
         print(f"[{index}/{len(evaluation_questions)}] {question}")
 
+        if index == 1:
+            diagnostic = diagnose_chunk_flow(
+                retriever=retriever,
+                context_filter=pipeline.context_filter,
+                query=question,
+                top_k=args.top_k
+            )
+            print_chunk_flow_diagnostic(diagnostic)
+
         pipeline_result = run_pipeline_for_question(
             pipeline=pipeline,
             question=question,
@@ -281,15 +337,32 @@ def main():
 
         quality = entry["quality"]
 
-        print(f"  Keyword coverage: "
-              f"{entry['keyword_evaluation']['coverage']}")
+        if entry["answerable"]:
 
-        print(f"  Citation valid:   {entry['citation_valid']}")
+            print(
+                f"  Keyword coverage: "
+                f"{entry['keyword_evaluation']['coverage']}"
+            )
 
-        if entry["groundedness_score"] is not None:
-            print(f"  Groundedness:     {entry['groundedness_score']}")
+            print(f"  Citation valid:   {entry['citation_valid']}")
 
-        print(f"  Overall score:    {quality['overall_score']}\n")
+            if entry["groundedness_score"] is not None:
+                print(
+                    f"  Groundedness:     "
+                    f"{entry['groundedness_score']}"
+                )
+
+            print(f"  Overall score:    {quality['overall_score']}\n")
+
+        else:
+
+            print("  Answerable:       False")
+            print(
+                f"  Abstention correct: "
+                f"{entry['abstention_correct']}"
+            )
+            print(f"  Sources found:    {len(entry['sources'])}")
+            print("  Overall score:    N/A (unanswerable question)\n")
 
         results.append(entry)
 
@@ -312,9 +385,12 @@ def main():
     summary = report["summary"]
 
     print("=== SUMMARY ===")
-    print(f"Questions run:    {summary['questions_run']}")
-    print(f"Questions scored: {summary['questions_scored']}")
-    print(f"Overall average:  {summary['overall_average']}")
+    print(f"Questions run:          {summary['questions_run']}")
+    print(f"Answerable questions:   {summary['answerable_questions']}")
+    print(f"Unanswerable questions: {summary['unanswerable_questions']}")
+    print(f"Questions scored:       {summary['questions_scored']}")
+    print(f"Overall average:        {summary['overall_average']}")
+    print(f"Abstention accuracy:    {summary['abstention_accuracy']}")
 
     for name, average in summary["dimension_averages"].items():
         print(f"  {name}: {average}")

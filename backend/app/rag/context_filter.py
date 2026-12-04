@@ -4,7 +4,7 @@ class ContextFilter:
 
     def __init__(
         self,
-        max_distance: float = 0.7,
+        max_distance: float = 0.8,
         max_chunks: int = 3
     ):
         if not 0 <= max_distance <= 2:
