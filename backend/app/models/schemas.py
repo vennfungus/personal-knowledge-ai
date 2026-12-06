@@ -35,3 +35,9 @@ class ChatResponse(BaseModel):
     sources: list[SourceResponse]
     valid_citations: CitationValidationResponse
     groundedness_evaluation: dict | None = None
+
+class IngestionResponse(BaseModel):
+    filename: str
+    document_id: str
+    chunks_created: int
+    status: str

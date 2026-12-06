@@ -1,10 +1,19 @@
 # src.backend.app.api.routes
 
-from fastapi import APIRouter, Depends, HTTPException
+import shutil
+import tempfile
+
+from pathlib import Path
+from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 
 from app.api.dependencies import get_rag_pipeline
-from app.models.schemas import ChatRequest, ChatResponse
+from app.models.schemas import (
+    ChatRequest,
+    ChatResponse,
+    IngestionResponse
+)
 from app.rag.pipeline import RAGPipeline
+from app.rag.ingestion import ingest_document
 
 
 router = APIRouter(
@@ -36,4 +45,66 @@ def chat(
         raise HTTPException(
             status_code=500,
             detail="An internal error occurred while processing your question.",
+        ) from error
+
+@router.post(
+    "/ingest",
+    response_model=IngestionResponse,
+    tags=["Documents"],
+)
+def ingest(
+    file: UploadFile = File(...),
+    pipeline: RAGPipeline = Depends(get_rag_pipeline),
+):
+    filename = Path(file.filename or "").name
+    file_extension = Path(filename).suffix.lower()
+
+    if file_extension not in {".pdf", ".txt"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Only PDF and TXT files are supported.",
+        )
+
+    try:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            temp_path = Path(temp_dir) / filename
+
+            with temp_path.open("wb") as temp_file:
+                shutil.copyfileobj(file.file, temp_file)
+
+            chunks = ingest_document(temp_path)
+
+            if not chunks:
+                raise HTTPException(
+                    status_code=422,
+                    detail="No extractable text found in the uploaded file.",
+                )
+
+            texts = [chunk["text"] for chunk in chunks]
+
+            embeddings = pipeline.retriever.embedding_engine.embed_texts(
+                texts
+            )
+
+            pipeline.retriever.vector_store.add_chunks(
+                chunks,
+                embeddings,
+            )
+
+            document_id = chunks[0]["metadata"]["document_id"]
+
+            return IngestionResponse(
+                filename=filename,
+                document_id=document_id,
+                chunks_created=len(chunks),
+                status="success",
+            )
+
+    except HTTPException:
+        raise
+
+    except Exception as error:
+        raise HTTPException(
+            status_code=500,
+            detail="An internal error occurred while ingesting the document.",
         ) from error
