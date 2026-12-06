@@ -15,16 +15,23 @@ class ChatRequest(BaseModel):
         le=10,
         description="Number of chunks to retrieve",
     )
-    
-class SourceResponse(BaseModel):
-    chunk_id: str
-    source: str
-    page_number: int | None = None
-    distance: float
 
+class SourceResponse(BaseModel):
+    source_id: str
+    source: str | None = None
+    page_number: int | None = None
+    chunk_index: int | None = None
+    text: str
+
+class CitationValidationResponse(BaseModel):
+    valid_citations: list[str]
+    invalid_citations: list[str]
+    has_citation: bool
+    is_valid: bool
 
 class ChatResponse(BaseModel):
     question: str
     answer: str
     sources: list[SourceResponse]
-    citation_valid: bool
+    valid_citations: CitationValidationResponse
+    groundedness_evaluation: dict | None = None
