@@ -20,4 +20,7 @@ def root():
 
 @app.get("/health")
 def health_check():
-    return {"status": "ok"}
+    return {
+        "service": "Personal Knowledge AI",
+        "status": "healthy",
+    }
