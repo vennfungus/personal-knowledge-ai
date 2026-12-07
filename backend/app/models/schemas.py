@@ -1,6 +1,6 @@
 # src.backend.app.models.schemas.py
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 class ChatRequest(BaseModel):
     question: str = Field(
@@ -15,6 +15,16 @@ class ChatRequest(BaseModel):
         le=10,
         description="Number of chunks to retrieve",
     )
+    
+    @field_validator("question")
+    @classmethod
+    def validate_question(cls, value: str) -> str:
+        value = value.strip()
+
+        if not value:
+            raise ValueError("Question cannot be empty or contain only whitespace.")
+
+        return value
 
 class SourceResponse(BaseModel):
     source_id: str
