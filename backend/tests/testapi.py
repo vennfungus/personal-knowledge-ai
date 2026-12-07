@@ -216,3 +216,20 @@ def test_chat_handles_llm_provider_error(client, mock_pipeline):
     # Sensitive information must not appear in the response.
     assert "super-secret-key" not in response.text
     assert "OpenRouter API failed" not in response.text
+
+def test_ingest_rejects_file_larger_than_10mb(client, monkeypatch):
+    response = client.post(
+        "/api/ingest",
+        files={
+            "file": (
+                "large.txt",
+                b"A" * (10 * 1024 * 1024 + 1),
+                "text/plain",
+            )
+        },
+    )
+
+    assert response.status_code == 413
+    assert response.json()["detail"] == (
+        "File size exceeds the 10 MB limit."
+    )

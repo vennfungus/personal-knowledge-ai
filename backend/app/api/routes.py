@@ -15,6 +15,8 @@ from app.models.schemas import (
 from app.rag.pipeline import RAGPipeline
 from app.rag.ingestion import ingest_document
 
+MAX_UPLOAD_SIZE = 10 * 1024 * 1024  # 10 MB
+UPLOAD_READ_CHUNK_SIZE = 1024 * 1024  # 1 MB
 
 router = APIRouter(
     prefix="/api",
@@ -69,8 +71,24 @@ def ingest(
         with tempfile.TemporaryDirectory() as temp_dir:
             temp_path = Path(temp_dir) / filename
 
-            with temp_path.open("wb") as temp_file:
-                shutil.copyfileobj(file.file, temp_file)
+        with temp_path.open("wb") as temp_file:
+            total_size = 0
+
+            while True:
+                chunk = file.file.read(UPLOAD_READ_CHUNK_SIZE)
+
+                if not chunk:
+                    break
+
+                total_size += len(chunk)
+
+                if total_size > MAX_UPLOAD_SIZE:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="File size exceeds the 10 MB limit."
+                    )
+
+                temp_file.write(chunk)
 
             chunks = ingest_document(temp_path)
 
