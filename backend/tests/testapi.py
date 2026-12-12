@@ -37,7 +37,8 @@ def mock_pipeline():
             embed_texts=Mock(return_value=[[0.1, 0.2]])
         ),
         vector_store=SimpleNamespace(
-            add_chunks=Mock()
+            add_chunks=Mock(),
+            replace_document=Mock(),
         ),
     )
 
@@ -158,7 +159,7 @@ def test_ingest_success(client, mock_pipeline, monkeypatch):
     assert response.json()["status"] == "success"
 
     mock_pipeline.retriever.embedding_engine.embed_texts.assert_called_once()
-    mock_pipeline.retriever.vector_store.add_chunks.assert_called_once()
+    mock_pipeline.retriever.vector_store.replace_document.assert_called_once()
 
 def test_ingest_rejects_unsupported_file(client):
     response = client.post(

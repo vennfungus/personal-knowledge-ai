@@ -105,7 +105,7 @@ def ingest(
                 texts
             )
 
-            pipeline.retriever.vector_store.add_chunks(
+            pipeline.retriever.vector_store.replace_document(
                 chunks,
                 embeddings,
             )

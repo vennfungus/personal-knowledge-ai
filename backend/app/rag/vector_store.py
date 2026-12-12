@@ -61,6 +61,49 @@ class VectorStore:
             metadatas=metadatas
         )
 
+    def replace_document(
+        self,
+        chunks: list[dict],
+        embeddings: list[list[float]]
+    ) -> None:
+        """
+        Upsert a document's chunks and remove stale chunks
+        belonging to the same source filename.
+        """
+        if not chunks:
+            return
+
+        source = chunks[0]["metadata"]["source"]
+
+        # Ensure all chunks belong to the same document.
+        if any(
+            chunk["metadata"]["source"] != source
+            for chunk in chunks
+        ):
+            raise ValueError(
+                "All chunks must belong to the same source document."
+            )
+
+        # 1. Upsert the latest chunks first.
+        self.add_chunks(chunks, embeddings)
+
+        # 2. Find all stored chunks belonging to this filename.
+        existing = self.collection.get(
+            where={"source": source}
+        )
+
+        # 3. Remove outdated chunks.
+        current_ids = {chunk["id"] for chunk in chunks}
+
+        stale_ids = [
+            chunk_id
+            for chunk_id in existing["ids"]
+            if chunk_id not in current_ids
+        ]
+
+        if stale_ids:
+            self.collection.delete(ids=stale_ids)
+
     def search(
         self,
         query_embedding: list[float],
