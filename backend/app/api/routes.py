@@ -2,6 +2,7 @@
 
 import shutil
 import tempfile
+import re #type: ignore
 
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
@@ -58,7 +59,7 @@ def ingest(
     file: UploadFile = File(...),
     pipeline: RAGPipeline = Depends(get_rag_pipeline),
 ):
-    filename = Path(file.filename or "").name
+    filename = validate_filename(file.filename)
     file_extension = Path(filename).suffix.lower()
 
     if file_extension not in {".pdf", ".txt"}:
@@ -126,3 +127,20 @@ def ingest(
             status_code=500,
             detail="An internal error occurred while ingesting the document.",
         ) from error
+
+def validate_filename(filename: str | None) -> str:
+    raw_filename = filename or ""
+
+    if (
+        not raw_filename.strip()
+        or raw_filename in {".", ".."}
+        or "/" in raw_filename
+        or "\\" in raw_filename
+        or not re.fullmatch(r"[a-zA-Z0-9._ -]+", raw_filename)
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid filename.",
+        )
+
+    return raw_filename

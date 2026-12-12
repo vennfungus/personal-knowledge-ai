@@ -1,11 +1,13 @@
 import pytest
 
 from fastapi.testclient import TestClient
-from unittest.mock import Mock, MagicMock
+from fastapi import HTTPException
+from unittest.mock import Mock
 from types import SimpleNamespace
 
 from app.main import app
 from app.api.dependencies import get_rag_pipeline
+from app.api.routes import validate_filename
 
 # ==========================================
 # Fixtures
@@ -233,3 +235,49 @@ def test_ingest_rejects_file_larger_than_10mb(client, monkeypatch):
     assert response.json()["detail"] == (
         "File size exceeds the 10 MB limit."
     )
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "../../secret.txt",
+        "..\\..\\secret.txt",
+    ],
+)
+def test_ingest_rejects_invalid_filename(client, filename):
+    response = client.post(
+        "/api/ingest",
+        files={
+            "file": (
+                filename,
+                b"Test content",
+                "text/plain",
+            )
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid filename."
+
+@pytest.mark.parametrize(
+    "filename",
+    [
+        "../../secret.txt",
+        "..\\..\\secret.txt",
+        "C:\\Windows\\system32\\config.txt",
+        "",
+        " ",
+        ".",
+        "..",
+    ],
+)
+
+def test_validate_filename_rejects_invalid_names(filename):
+    with pytest.raises(HTTPException) as exc_info:
+        validate_filename(filename)
+
+    assert exc_info.value.status_code == 400
+    assert exc_info.value.detail == "Invalid filename."
+
+
+def test_validate_filename_accepts_valid_name():
+    assert validate_filename("my_document.txt") == "my_document.txt"
