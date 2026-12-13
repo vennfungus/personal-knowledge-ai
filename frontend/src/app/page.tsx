@@ -1,8 +1,7 @@
-
 "use client";
 
-import { useState, type FormEvent, type ChangeEvent } from "react";
-import { sendChatMessage, uploadDocument } from "@/lib/api";
+import { useState, type FormEvent, type ChangeEvent, type ReactNode } from "react";
+import { APIError, sendChatMessage, uploadDocument } from "@/lib/api";
 
 interface ChatMessage {
   id: string;
@@ -16,42 +15,242 @@ interface ChatMessage {
   }[];
 }
 
+// Convert a small, useful subset of Markdown into React elements.
+function renderInline(text: string): ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g);
+
+  return parts.map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return <strong key={index}>{part.slice(2, -2)}</strong>;
+    }
+
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return (
+        <code
+          key={index}
+          className="rounded bg-gray-100 px-1.5 py-0.5 font-mono text-xs text-pink-700"
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+
+    if (part.startsWith("*") && part.endsWith("*")) {
+      return <em key={index}>{part.slice(1, -1)}</em>;
+    }
+
+    return part;
+  });
+}
+
+function MarkdownContent({ content }: { content: string }) {
+  const lines = content.split("\n");
+  const blocks: ReactNode[] = [];
+  let index = 0;
+
+  while (index < lines.length) {
+    const line = lines[index];
+
+    if (!line.trim()) {
+      index++;
+      continue;
+    }
+
+    // Fenced code blocks
+    if (line.trim().startsWith("```")) {
+      const language = line.trim().slice(3).trim();
+      index++;
+
+      const codeLines: string[] = [];
+
+      while (
+        index < lines.length &&
+        !lines[index].trim().startsWith("```")
+      ) {
+        codeLines.push(lines[index]);
+        index++;
+      }
+
+      if (index < lines.length) index++;
+
+      blocks.push(
+        <pre
+          key={`code-${index}`}
+          className="my-3 overflow-x-auto rounded-lg bg-gray-900 p-4 text-sm text-gray-100"
+        >
+          <code data-language={language || undefined}>
+            {codeLines.join("\n")}
+          </code>
+        </pre>
+      );
+
+      continue;
+    }
+
+    // Headings
+    const headingMatch = line.match(/^(#{1,3})\s+(.+)$/);
+
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      const headingClass =
+        level === 1
+          ? "text-lg font-bold"
+          : level === 2
+            ? "text-base font-bold"
+            : "text-sm font-bold";
+
+      blocks.push(
+        <p key={`heading-${index}`} className={`${headingClass} mt-3 mb-2`}>
+          {renderInline(headingMatch[2])}
+        </p>
+      );
+
+      index++;
+      continue;
+    }
+
+    // Unordered lists
+    if (/^\s*[-*]\s+/.test(line)) {
+      const items: string[] = [];
+
+      while (
+        index < lines.length &&
+        /^\s*[-*]\s+/.test(lines[index])
+      ) {
+        items.push(lines[index].replace(/^\s*[-*]\s+/, ""));
+        index++;
+      }
+
+      blocks.push(
+        <ul key={`list-${index}`} className="my-2 list-disc space-y-1 pl-6">
+          {items.map((item, itemIndex) => (
+            <li key={itemIndex}>{renderInline(item)}</li>
+          ))}
+        </ul>
+      );
+
+      continue;
+    }
+
+    // Ordered lists
+    if (/^\s*\d+\.\s+/.test(line)) {
+      const items: string[] = [];
+
+      while (
+        index < lines.length &&
+        /^\s*\d+\.\s+/.test(lines[index])
+      ) {
+        items.push(lines[index].replace(/^\s*\d+\.\s+/, ""));
+        index++;
+      }
+
+      blocks.push(
+        <ol key={`ordered-${index}`} className="my-2 list-decimal space-y-1 pl-6">
+          {items.map((item, itemIndex) => (
+            <li key={itemIndex}>{renderInline(item)}</li>
+          ))}
+        </ol>
+      );
+
+      continue;
+    }
+
+    // Normal paragraphs
+    const paragraphLines = [line];
+    index++;
+
+    while (
+      index < lines.length &&
+      lines[index].trim() &&
+      !/^#{1,3}\s+/.test(lines[index]) &&
+      !/^\s*[-*]\s+/.test(lines[index]) &&
+      !/^\s*\d+\.\s+/.test(lines[index]) &&
+      !lines[index].trim().startsWith("```")
+    ) {
+      paragraphLines.push(lines[index]);
+      index++;
+    }
+
+    blocks.push(
+      <p key={`paragraph-${index}`} className="my-2 leading-6">
+        {renderInline(paragraphLines.join(" "))}
+      </p>
+    );
+  }
+
+  return <div className="break-words">{blocks}</div>;
+}
+
+function getFriendlyError(error: unknown, action: "chat" | "upload") {
+  if (error instanceof APIError) {
+    if (error.status === 0) {
+      return "Cannot connect to the backend. Please check whether the server is running.";
+    }
+
+    if (error.status === 413) {
+      return "The file is too large. Maximum file size is 10 MB.";
+    }
+
+    if (error.status === 400 || error.status === 422) {
+      return error.message || "The request is invalid. Please check your input.";
+    }
+
+    if (error.status === 429) {
+      return "Too many requests. Please wait a moment and try again.";
+    }
+
+    if (error.status >= 500) {
+      return "The server encountered a problem. Please try again later.";
+    }
+  }
+
+  if (error instanceof TypeError) {
+    return "Unable to connect to the backend. Please check your connection.";
+  }
+
+  return action === "upload"
+    ? "Upload failed. Please try again."
+    : "Something went wrong. Please try again.";
+}
+
 export default function Home() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState("");
-  async function handleFileUpload(
-    event: ChangeEvent<HTMLInputElement>
-  ) {
+  const [uploadError, setUploadError] = useState(false);
+
+  async function handleFileUpload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
 
     if (!file) return;
 
-    // Validate file type
     const allowedExtensions = [".pdf", ".txt"];
     const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
 
     if (!allowedExtensions.includes(extension)) {
+      setUploadError(true);
       setUploadStatus("Only PDF and TXT files are supported.");
       event.target.value = "";
       return;
     }
 
-    // Validate file size (10 MB)
     if (file.size > 10 * 1024 * 1024) {
+      setUploadError(true);
       setUploadStatus("File size must not exceed 10 MB.");
       event.target.value = "";
       return;
     }
 
     setUploading(true);
+    setUploadError(false);
     setUploadStatus("Uploading document...");
 
     try {
       const response = await uploadDocument(file);
 
+      setUploadError(false);
       setUploadStatus(
         `Successfully uploaded ${response.filename} (${response.chunks_created} chunks created).`
       );
@@ -65,11 +264,8 @@ export default function Home() {
         },
       ]);
     } catch (error) {
-      setUploadStatus(
-        error instanceof Error
-          ? `Upload failed: ${error.message}`
-          : "Upload failed. Please try again."
-      );
+      setUploadError(true);
+      setUploadStatus(`Upload failed: ${getFriendlyError(error, "upload")}`);
     } finally {
       setUploading(false);
       event.target.value = "";
@@ -81,7 +277,7 @@ export default function Home() {
 
     const question = input.trim();
 
-    if (!question || loading) return;
+    if (!question || loading || uploading) return;
 
     const userMessage: ChatMessage = {
       id: crypto.randomUUID(),
@@ -108,16 +304,14 @@ export default function Home() {
 
       setMessages((prev) => [...prev, assistantMessage]);
     } catch (error) {
-      const errorMessage: ChatMessage = {
-        id: crypto.randomUUID(),
-        role: "assistant",
-        content:
-          error instanceof Error
-            ? `Error: ${error.message}`
-            : "Something went wrong. Please try again.",
-      };
-
-      setMessages((prev) => [...prev, errorMessage]);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: `Sorry, I couldn't process your question.\n\n${getFriendlyError(error, "chat")}`,
+        },
+      ]);
     } finally {
       setLoading(false);
     }
@@ -142,7 +336,11 @@ export default function Home() {
       </header>
 
       {/* Chat messages */}
-      <section className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-6 sm:px-8">
+      <section
+        className="flex flex-1 flex-col gap-4 overflow-y-auto px-4 py-6 sm:px-8"
+        aria-live="polite"
+        aria-label="Chat messages"
+      >
         {messages.length === 0 && (
           <div className="m-auto text-center">
             <h2 className="mb-2 text-2xl font-semibold text-gray-800">
@@ -157,19 +355,21 @@ export default function Home() {
         {messages.map((message) => (
           <div
             key={message.id}
-            className={`flex ${message.role === "user"
-                ? "justify-end"
-                : "justify-start"
+            className={`flex ${message.role === "user" ? "justify-end" : "justify-start"
               }`}
           >
             <div className="max-w-[85%] sm:max-w-[70%]">
               <div
-                className={`whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-6 ${message.role === "user"
-                    ? "rounded-br-sm bg-blue-600 text-white"
-                    : "rounded-bl-sm border bg-white text-gray-800 shadow-sm"
+                className={`rounded-2xl px-4 py-3 text-sm ${message.role === "user"
+                    ? "whitespace-pre-wrap rounded-br-sm bg-blue-600 leading-6 text-white"
+                    : "rounded-bl-sm border bg-white leading-6 text-gray-800 shadow-sm"
                   }`}
               >
-                {message.content}
+                {message.role === "user" ? (
+                  message.content
+                ) : (
+                  <MarkdownContent content={message.content} />
+                )}
               </div>
 
               {message.sources && message.sources.length > 0 && (
@@ -180,10 +380,7 @@ export default function Home() {
 
                   <div className="mt-3 space-y-3">
                     {message.sources.map((source) => (
-                      <div
-                        key={source.source_id}
-                        className="border-t pt-2"
-                      >
+                      <div key={source.source_id} className="border-t pt-2">
                         <p className="font-semibold text-gray-800">
                           {source.source || "Unknown document"}
                           {source.page_number !== null &&
@@ -199,10 +396,16 @@ export default function Home() {
           </div>
         ))}
 
+        {/* Loading indicator */}
         {loading && (
-          <div className="flex justify-start">
-            <div className="rounded-2xl border bg-white px-4 py-3 text-sm text-gray-500">
-              AI is thinking...
+          <div className="flex justify-start" role="status" aria-label="AI is thinking">
+            <div className="flex items-center gap-3 rounded-2xl rounded-bl-sm border bg-white px-4 py-3 text-sm text-gray-500 shadow-sm">
+              <span>AI is thinking</span>
+              <span className="flex gap-1">
+                <span className="h-2 w-2 animate-bounce rounded-full bg-blue-500" />
+                <span className="h-2 w-2 animate-bounce rounded-full bg-blue-500 [animation-delay:150ms]" />
+                <span className="h-2 w-2 animate-bounce rounded-full bg-blue-500 [animation-delay:300ms]" />
+              </span>
             </div>
           </div>
         )}
@@ -211,20 +414,24 @@ export default function Home() {
       {/* Message input */}
       <footer className="border-t bg-white p-4">
         <div className="mx-auto max-w-4xl">
-
-          {/* Upload status */}
           {uploadStatus && (
-            <p className="mb-2 text-sm text-gray-500">
+            <p
+              role="status"
+              className={`mb-2 text-sm ${uploadError ? "text-red-600" : "text-gray-500"
+                }`}
+            >
               {uploadStatus}
             </p>
           )}
 
-          <form
-            onSubmit={handleSubmit}
-            className="flex items-center gap-3"
-          >
+          <form onSubmit={handleSubmit} className="flex items-center gap-3">
             {/* File upload */}
-            <label className="cursor-pointer rounded-full border border-gray-300 px-4 py-3 text-sm text-gray-700 transition hover:bg-gray-100">
+            <label
+              className={`rounded-full border border-gray-300 px-4 py-3 text-sm text-gray-700 transition ${uploading
+                  ? "cursor-not-allowed opacity-50"
+                  : "cursor-pointer hover:bg-gray-100"
+                }`}
+            >
               {uploading ? "Uploading..." : "📎 Upload"}
 
               <input
@@ -242,7 +449,7 @@ export default function Home() {
               onChange={(event) => setInput(event.target.value)}
               placeholder="Type your message..."
               disabled={loading || uploading}
-              className="flex-1 rounded-full border border-gray-300 px-5 py-3 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              className="flex-1 rounded-full border border-gray-300 px-5 py-3 text-sm text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:bg-gray-100"
             />
 
             <button
@@ -250,7 +457,7 @@ export default function Home() {
               disabled={loading || uploading || !input.trim()}
               className="rounded-full bg-blue-600 px-6 py-3 text-sm font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Send
+              {loading ? "Sending..." : "Send"}
             </button>
           </form>
 

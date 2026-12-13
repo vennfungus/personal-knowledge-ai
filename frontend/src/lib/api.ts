@@ -1,4 +1,3 @@
-
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 
 if (!API_BASE_URL) {
@@ -60,18 +59,36 @@ async function request<T>(
     endpoint: string,
     options?: RequestInit
 ): Promise<T> {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, options);
+    let response: Response;
+
+    try {
+        response = await fetch(`${API_BASE_URL}${endpoint}`, options);
+    } catch {
+        throw new APIError(
+            "Cannot connect to the backend. Please check whether the server is running.",
+            0
+        );
+    }
 
     if (!response.ok) {
         const errorData = await response.json().catch(() => null);
 
+        const detail =
+            typeof errorData?.detail === "string"
+                ? errorData.detail
+                : "The server could not complete your request.";
+
+        throw new APIError(detail, response.status);
+    }
+
+    try {
+        return (await response.json()) as T;
+    } catch {
         throw new APIError(
-            errorData?.detail || "Something went wrong.",
+            "The server returned an invalid response.",
             response.status
         );
     }
-
-    return response.json() as Promise<T>;
 }
 
 // Check backend health
