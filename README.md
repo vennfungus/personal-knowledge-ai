@@ -8,7 +8,7 @@ Upload your PDF or TXT documents and ask questions about their content. The syst
 
 - PDF and TXT document ingestion
 - Text chunking with configurable overlap
-- Semantic search using Sentence Transformers
+- Semantic search using OpenRouter embedding models
 - Vector storage with ChromaDB (local development)
 - Context filtering and retrieval
 - LLM-powered answer generation via OpenRouter
@@ -16,40 +16,6 @@ Upload your PDF or TXT documents and ask questions about their content. The syst
 - FastAPI backend
 - Next.js chat interface
 - RAG evaluation metrics and benchmark tests
-
-## Architecture
-
-```text
-User
- |
- v
-Next.js Frontend
- |
- v
-FastAPI Backend
- |
- +----> Document Ingestion
- |       |
- |       v
- |    Embedding Engine
- |       |
- |       v
- |    Vector Database
- |
- +----> Retriever
-         |
-         v
-      Context Filter
-         |
-         v
-      Prompt Builder
-         |
-         v
-      OpenRouter LLM
-         |
-         v
-      Answer + Sources
-```
 
 ## Tech Stack
 
@@ -62,7 +28,7 @@ FastAPI Backend
 **Backend**
 - Python
 - FastAPI
-- Sentence Transformers
+- OpenRouter embeddings
 - ChromaDB
 - OpenRouter API
 

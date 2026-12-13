@@ -28,7 +28,7 @@ def get_rag_pipeline() -> RAGPipeline:
     # 2. Initialize persistent vector store
     vector_store = VectorStore(
         persist_directory="chroma_db",
-        collection_name="documents",
+        collection_name="documents_nemotron_3_5_embed_1b",
     )
 
     # 3. Initialize retriever
