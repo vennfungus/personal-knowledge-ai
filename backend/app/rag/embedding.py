@@ -1,98 +1,125 @@
-# src.backend.app.rag.embedding
+#src.backend.app.rag.embedding
 
 import os
-import requests
+import math
+
 from dotenv import load_dotenv
+from google import genai
+from google.genai import types
 
 load_dotenv()
 
 class EmbeddingEngine:
-    def __init__(self, model_name: str | None = None):
-        self.api_key = os.getenv("OPENROUTER_API_KEY")
-        self.model_name = model_name or os.getenv(
-            "OPENROUTER_EMBEDDING_MODEL",
-            "nvidia/nemotron-3.5-embed-1b:free",
-        )
+    """
+    Generate text embeddings using Google's Gemini API.
+    """
+    DIMENSIONS = 768
+    BATCH_SIZE = 100
 
-        self.api_url = "https://openrouter.ai/api/v1/embeddings"
+    def __init__(self, model_name: str | None = None):
+        self.api_key = os.getenv("GEMINI_API_KEY")
+
+        self.model_name = model_name or os.getenv(
+            "GEMINI_EMBEDDING_MODEL",
+            "gemini-embedding-001",
+        )
 
         if not self.api_key:
             raise ValueError(
-                "OPENROUTER_API_KEY is not configured."
+                "GEMINI_API_KEY is not configured."
             )
 
+        self.client = genai.Client(api_key=self.api_key)
+
     def embed_text(self, text: str) -> list[float]:
-        """Convert a single text into an embedding vector."""
+        """Embed a single query for retrieval."""
+
         if not text or not text.strip():
             raise ValueError("Text cannot be empty.")
 
-        embeddings = self.embed_texts([text])
-        return embeddings[0]
+        return self._embed(
+            [text],
+            task_type="RETRIEVAL_QUERY",
+        )[0]
 
     def embed_texts(
         self,
         texts: list[str],
     ) -> list[list[float]]:
-        """Convert multiple texts into embedding vectors."""
+        """Embed document chunks for retrieval."""
+
         if not texts:
             return []
 
         if any(not text or not text.strip() for text in texts):
-            raise ValueError("Texts cannot contain empty values.")
-
-        response = requests.post(
-            self.api_url,
-            headers={
-                "Authorization": f"Bearer {self.api_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": self.model_name,
-                "input": texts,
-                "encoding_format": "float",
-            },
-            timeout=90,
-        )
-
-        try:
-            response.raise_for_status()
-        except requests.HTTPError as error:
-            raise RuntimeError(
-                f"OpenRouter embedding request failed: "
-                f"{response.text}"
-            ) from error
-
-        result = response.json()
-        data = result.get("data", [])
-
-        if len(data) != len(texts):
-            raise RuntimeError(
-                "OpenRouter returned an unexpected number "
-                "of embedding vectors."
+            raise ValueError(
+                "Texts cannot contain empty values."
             )
 
-        # Ensure vectors follow the original input order.
-        data = sorted(data, key=lambda item: item["index"])
+        return self._embed(
+            texts,
+            task_type="RETRIEVAL_DOCUMENT",
+        )
 
-        vectors = [
-            item["embedding"]
-            for item in data
-        ]
+    def _embed(
+        self,
+        texts: list[str],
+        task_type: str,
+    ) -> list[list[float]]:
+        """Call Gemini in batches and normalize vectors."""
 
-        # Normalize vectors to unit length.
-        normalized_vectors = []
+        all_vectors = []
 
-        for vector in vectors:
-            magnitude = sum(value * value for value in vector) ** 0.5
+        try:
+            for start in range(0, len(texts), self.BATCH_SIZE):
+                batch = texts[
+                    start:start + self.BATCH_SIZE
+                ]
 
-            if magnitude == 0:
-                raise RuntimeError(
-                    "OpenRouter returned a zero embedding vector."
+                response = self.client.models.embed_content(
+                    model=self.model_name,
+                    contents=batch,
+                    config=types.EmbedContentConfig(
+                        task_type=task_type,
+                        output_dimensionality=self.DIMENSIONS,
+                    ),
                 )
 
-            normalized_vectors.append([
-                value / magnitude
-                for value in vector
-            ])
+                embeddings = response.embeddings or []
 
-        return normalized_vectors
+                if len(embeddings) != len(batch):
+                    raise RuntimeError(
+                        "Gemini returned an unexpected number "
+                        "of embedding vectors."
+                    )
+
+                for embedding in embeddings:
+                    vector = list(embedding.values)
+
+                    if len(vector) != self.DIMENSIONS:
+                        raise RuntimeError(
+                            "Gemini returned an unexpected "
+                            f"embedding dimension: {len(vector)}."
+                        )
+
+                    magnitude = math.sqrt(
+                        sum(value * value for value in vector)
+                    )
+
+                    if magnitude == 0:
+                        raise RuntimeError(
+                            "Gemini returned a zero embedding vector."
+                        )
+
+                    normalized = [
+                        value / magnitude
+                        for value in vector
+                    ]
+
+                    all_vectors.append(normalized)
+
+        except Exception as error:
+            raise RuntimeError(
+                f"Gemini embedding request failed: {error}"
+            ) from error
+        return all_vectors

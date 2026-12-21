@@ -12,23 +12,19 @@ from app.eval.citation_validator import CitationValidator
 from app.llm.openrouter_client import OpenRouterLLMClient
 
 
-
 @lru_cache
 def get_rag_pipeline() -> RAGPipeline:
     """
     Initialize and return a shared RAG pipeline.
-
-    The pipeline is cached so that the embedding model
-    and ChromaDB connection are not recreated for every request.
     """
 
-    # 1. Initialize embedding engine
+    # 1. Initialize Gemini embedding engine
     embedding_engine = EmbeddingEngine()
 
-    # 2. Initialize persistent vector store
+    # 2. Initialize a NEW ChromaDB collection for Gemini
     vector_store = VectorStore(
         persist_directory="chroma_db",
-        collection_name="documents_nemotron_3_5_embed_1b",
+        collection_name="documents_gemini_embedding_001_768",
     )
 
     # 3. Initialize retriever
@@ -47,16 +43,14 @@ def get_rag_pipeline() -> RAGPipeline:
 
     citation_validator = CitationValidator()
 
-    # 5. Initialize LLM client
+    # 5. Keep OpenRouter for chat generation
     llm_client = OpenRouterLLMClient()
 
     # 6. Build RAG pipeline
-    pipeline = RAGPipeline(
+    return RAGPipeline(
         retriever=retriever,
         prompt_builder=prompt_builder,
         context_filter=context_filter,
         citation_validator=citation_validator,
         llm_client=llm_client,
     )
-
-    return pipeline
