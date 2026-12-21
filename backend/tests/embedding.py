@@ -19,7 +19,7 @@ def main():
         print(f"First 5 values: {vector[:5]}")
 
     assert len(vectors) == 3
-    assert all(len(vector) == 384 for vector in vectors)
+    assert all(len(vector) == 2048 for vector in vectors)
 
     print("\nEmbedding test passed!")
 

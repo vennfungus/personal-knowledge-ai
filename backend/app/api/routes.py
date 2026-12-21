@@ -1,8 +1,8 @@
 # src.backend.app.api.routes
 
-import shutil
+import logging
 import tempfile
-import re #type: ignore
+import re
 
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
@@ -11,13 +11,15 @@ from app.api.dependencies import get_rag_pipeline
 from app.models.schemas import (
     ChatRequest,
     ChatResponse,
-    IngestionResponse
+    IngestionResponse,
 )
 from app.rag.pipeline import RAGPipeline
 from app.rag.ingestion import ingest_document
 
-MAX_UPLOAD_SIZE = 10 * 1024 * 1024  # 10 MB
-UPLOAD_READ_CHUNK_SIZE = 1024 * 1024  # 1 MB
+MAX_UPLOAD_SIZE = 10 * 1024 * 1024
+UPLOAD_READ_CHUNK_SIZE = 1024 * 1024
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(
     prefix="/api",
@@ -31,24 +33,21 @@ def chat(
     pipeline: RAGPipeline = Depends(get_rag_pipeline),
 ):
     try:
-        result = pipeline.run(
+        return pipeline.run(
             query=request.question,
             top_k=request.top_k,
         )
-
-        return result
-
     except ValueError as error:
         raise HTTPException(
             status_code=400,
             detail=str(error),
         )
-
-    except Exception as error:
+    except Exception:
+        logger.exception("Chat request failed")
         raise HTTPException(
             status_code=500,
             detail="An internal error occurred while processing your question.",
-        ) from error
+        )
 
 @router.post(
     "/ingest",
@@ -60,9 +59,8 @@ def ingest(
     pipeline: RAGPipeline = Depends(get_rag_pipeline),
 ):
     filename = validate_filename(file.filename)
-    file_extension = Path(filename).suffix.lower()
 
-    if file_extension not in {".pdf", ".txt"}:
+    if Path(filename).suffix.lower() not in {".pdf", ".txt"}:
         raise HTTPException(
             status_code=400,
             detail="Only PDF and TXT files are supported.",
@@ -110,23 +108,24 @@ def ingest(
                 embeddings,
             )
 
-            document_id = chunks[0]["metadata"]["document_id"]
-
             return IngestionResponse(
                 filename=filename,
-                document_id=document_id,
+                document_id=chunks[0]["metadata"]["document_id"],
                 chunks_created=len(chunks),
                 status="success",
             )
 
     except HTTPException:
         raise
-
-    except Exception as error:
+    except Exception:
+        logger.exception(
+            "Document ingestion failed for file: %s",
+            filename,
+        )
         raise HTTPException(
             status_code=500,
             detail="An internal error occurred while ingesting the document.",
-        ) from error
+        )
 
 def validate_filename(filename: str | None) -> str:
     raw_filename = filename or ""
