@@ -17,6 +17,13 @@ Upload your PDF or TXT documents and ask questions about their content. The syst
 - Next.js chat interface
 - RAG evaluation metrics and benchmark tests
 
+## 1.0 Application
+```
+https://pk-ai-gilt.vercel.app/
+```
+
+In this version, only `.txt` and `.md` is supported. In future, some techniques could be used to solve .pdf, .docx, and database-type files.
+
 ## Tech Stack
 
 **Frontend**
