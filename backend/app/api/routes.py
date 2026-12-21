@@ -117,15 +117,15 @@ def ingest(
 
     except HTTPException:
         raise
-    except Exception:
+    except Exception as error:
         logger.exception(
             "Document ingestion failed for file: %s",
-            filename,
+            filename
         )
         raise HTTPException(
             status_code=500,
-            detail="An internal error occurred while ingesting the document.",
-        )
+            detail="An internal error occurred while ingesting the document."
+        ) from error
 
 def validate_filename(filename: str | None) -> str:
     raw_filename = filename or ""
