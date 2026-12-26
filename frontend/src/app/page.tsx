@@ -226,12 +226,12 @@ export default function Home() {
 
     if (!file) return;
 
-    const allowedExtensions = [".pdf", ".txt"];
+    const allowedExtensions = [".txt", ".md"];
     const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
 
     if (!allowedExtensions.includes(extension)) {
       setUploadError(true);
-      setUploadStatus("Only PDF and TXT files are supported.");
+      setUploadStatus("Unsupported file format. Only TXT and Markdown (MD) files are supported.");
       event.target.value = "";
       return;
     }
@@ -436,7 +436,7 @@ export default function Home() {
 
               <input
                 type="file"
-                accept=".pdf,.txt"
+                accept=".txt,.md"
                 onChange={handleFileUpload}
                 disabled={uploading}
                 className="hidden"
@@ -462,7 +462,7 @@ export default function Home() {
           </form>
 
           <p className="mt-2 text-center text-xs text-gray-400">
-            Personal Knowledge AI · PDF / TXT · Maximum 10 MB
+            Personal Knowledge AI · TXT / MD · Maximum 10 MB
           </p>
         </div>
       </footer>

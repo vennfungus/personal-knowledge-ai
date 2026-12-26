@@ -68,7 +68,7 @@ def ingest(
 
     file_extension = Path(filename).suffix.lower()
 
-    if file_extension not in {".pdf", ".txt"}:
+    if file_extension not in {".pdf", ".txt", ".md"}:
         raise HTTPException(
             status_code=400,
             detail="Only PDF and TXT files are supported.",

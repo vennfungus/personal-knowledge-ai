@@ -40,7 +40,7 @@ def extract_text(file_path: str | Path) -> list[PageContent]:
 
         return pages
 
-    elif extension == ".txt":
+    if extension == ".txt" or extension == ".md":
         text = path.read_text(encoding="utf-8").strip()
 
         if not text:
@@ -54,5 +54,5 @@ def extract_text(file_path: str | Path) -> list[PageContent]:
     else:
         raise ValueError(
             f"Unsupported file format: {extension}. "
-            "Only PDF and TXT are supported."
+            "Only PDF, TXT and MD are supported."
         )
